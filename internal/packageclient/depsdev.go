@@ -47,6 +47,15 @@ type ProjectPackageVersions struct {
 			Commit           string `json:"commit"`
 			Verified         bool   `json:"verified"`
 		} `json:"slsaProvenances"`
+		// Attestations holds registry attestations such as PyPI's PEP 740
+		// publish attestations, which deps.dev does not list in SLSAProvenances.
+		Attestations []struct {
+			Type             string `json:"type"`
+			URL              string `json:"url"`
+			SourceRepository string `json:"sourceRepository"`
+			Commit           string `json:"commit"`
+			Verified         bool   `json:"verified"`
+		} `json:"attestations"`
 		RelationType       string `json:"relationType"`
 		RelationProvenance string `json:"relationProvenance"`
 	} `json:"versions"`

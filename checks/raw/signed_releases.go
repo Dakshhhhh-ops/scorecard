@@ -16,9 +16,21 @@ package raw
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/ossf/scorecard/v5/checker"
 )
+
+// goOrigin is the deps.dev relationProvenance of Go module versions.
+const goOrigin = "GO_ORIGIN"
+
+// sameRepo reports whether a repository URL such as
+// "https://github.com/pallets/click" refers to repo ("github.com/pallets/click").
+func sameRepo(url, repo string) bool {
+	url = strings.TrimPrefix(strings.TrimPrefix(url, "https://"), "http://")
+	url = strings.TrimSuffix(strings.TrimSuffix(url, "/"), ".git")
+	return url != "" && strings.EqualFold(url, repo)
+}
 
 // SignedReleases checks for presence of signed release check.
 func SignedReleases(c *checker.CheckRequest) (checker.SignedReleasesData, error) {
@@ -39,13 +51,35 @@ func SignedReleases(c *checker.CheckRequest) (checker.SignedReleasesData, error)
 		}, nil
 	}
 
+	repo := c.Repo.Host() + "/" + c.Repo.Path()
 	for _, v := range versions.Versions {
+		// Go module versions are derived from the repository itself (for example
+		// pseudo-versions created by "go get"); they are not registry releases
+		// and cannot carry registry provenance.
+		if v.RelationProvenance == goOrigin {
+			continue
+		}
+
 		prov := checker.PackageProvenance{}
 
 		if len(v.SLSAProvenances) > 0 {
 			prov = checker.PackageProvenance{
 				Commit:     v.SLSAProvenances[0].Commit,
 				IsVerified: v.SLSAProvenances[0].Verified,
+			}
+		}
+
+		// Registries such as PyPI publish attestations that deps.dev reports
+		// separately from SLSA provenance. Only count one that names this repo.
+		if !prov.IsVerified {
+			for _, a := range v.Attestations {
+				if a.Verified && sameRepo(a.SourceRepository, repo) {
+					prov = checker.PackageProvenance{
+						Commit:     a.Commit,
+						IsVerified: true,
+					}
+					break
+				}
 			}
 		}
 
